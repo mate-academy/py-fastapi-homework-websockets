@@ -1,9 +1,13 @@
 from typing import List
 
+from pymongo.asynchronous.collection import AsyncCollection
 from pymongo.asynchronous.database import AsyncDatabase
 
 from schemas.user_activity import UserBaseDTO, UpdateUserActivitySchema, UserActivitySchema
 from user_activity.interfaces import UserActivityRepoInterface
+
+COLLECTION_NAME = "user_activity"
+NO_MONGO_ID = {"_id": 0}
 
 
 class UserActivityRepository(UserActivityRepoInterface):
@@ -18,6 +22,10 @@ class UserActivityRepository(UserActivityRepoInterface):
         """
         self.db = db
 
+    @property
+    def collection(self) -> AsyncCollection:
+        return self.db[COLLECTION_NAME]
+
     async def create_user_activity(self, user_data: UserBaseDTO) -> None:
         """
         Create or reset a user's activity record with an initial "offline" status.
@@ -28,7 +36,11 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             None
         """
-        # Write your code here
+        await self.collection.update_one(
+            {"user_id": user_data.id},
+            {"$set": {"user_id": user_data.id, "email": user_data.email, "status": "offline"}},
+            upsert=True,
+        )
 
     async def update_user_activity(
             self,
@@ -43,7 +55,14 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             UserActivitySchema: The updated activity record.
         """
-        # Write your code here
+        changes = user_data.model_dump(exclude_none=True)
+        await self.collection.update_one(
+            {"user_id": user_data.user_id},
+            {"$set": changes},
+            upsert=True,
+        )
+        document = await self.collection.find_one({"user_id": user_data.user_id}, NO_MONGO_ID)
+        return UserActivitySchema.model_validate(document)
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
         """
@@ -52,4 +71,5 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             List[UserActivitySchema]: A list of activity records for all online users.
         """
-        # Write your code here
+        cursor = self.collection.find({"status": "online"}, NO_MONGO_ID)
+        return [UserActivitySchema.model_validate(document) async for document in cursor]
