@@ -1,5 +1,8 @@
+from datetime import timezone
 from typing import List
 
+from bson.codec_options import CodecOptions
+from pymongo import ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
 from schemas.user_activity import UserBaseDTO, UpdateUserActivitySchema, UserActivitySchema
@@ -14,9 +17,12 @@ class UserActivityRepository(UserActivityRepoInterface):
         Initialize the repository with a MongoDB database instance.
 
         Args:
-            db (AsyncDatabase): The Motor async MongoDB database instance.
+            db (AsyncDatabase): The async PyMongo database instance.
         """
-        self.db = db
+        self.collection = db.get_collection(
+            "user_activity",
+            codec_options=CodecOptions(tz_aware=True, tzinfo=timezone.utc),
+        )
 
     async def create_user_activity(self, user_data: UserBaseDTO) -> None:
         """
@@ -28,14 +34,24 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             None
         """
-        # Write your code here
+        await self.collection.create_index("user_id", unique=True)
+        await self.collection.update_one(
+            {"user_id": user_data.id},
+            {"$set": {
+                "email": user_data.email,
+                "status": "offline",
+                "connected_at": None,
+                "disconnected_at": None,
+            }},
+            upsert=True,
+        )
 
     async def update_user_activity(
             self,
             user_data: UpdateUserActivitySchema
     ) -> UserActivitySchema:
         """
-        Update (or create) a user's activity record and return the resulting document.
+        Update the user's activity record created at login and return the updated document.
 
         Args:
             user_data (UpdateUserActivitySchema): Fields to update on the user's activity record.
@@ -43,7 +59,16 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             UserActivitySchema: The updated activity record.
         """
-        # Write your code here
+        document = await self.collection.find_one_and_update(
+            {"user_id": user_data.user_id},
+            {"$set": user_data.model_dump(exclude={"user_id"}, exclude_none=True)},
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
+        )
+        if document is None:
+            raise LookupError(f"No activity record for user {user_data.user_id}")
+
+        return UserActivitySchema.model_validate(document)
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
         """
@@ -52,4 +77,5 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             List[UserActivitySchema]: A list of activity records for all online users.
         """
-        # Write your code here
+        cursor = self.collection.find({"status": "online"}, {"_id": 0})
+        return [UserActivitySchema.model_validate(document) async for document in cursor]
