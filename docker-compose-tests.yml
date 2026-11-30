@@ -25,7 +25,9 @@ services:
     depends_on:
       mailhog:
         condition: service_started
-      minio:
+      minio_mc:
+        condition: service_completed_successfully
+      mongodb:
         condition: service_healthy
     volumes:
       - ./src:/usr/src/fastapi
@@ -42,7 +44,7 @@ services:
       - theater_network_test
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
     container_name: minio-theater-test
     command: server --console-address ":9001" /data
     ports:
@@ -57,7 +59,7 @@ services:
     volumes:
       - minio_data_test:/data
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
+      test: [ "CMD", "silo", "healthcheck", "ready" ]
       interval: 10s
       timeout: 5s
       retries: 5

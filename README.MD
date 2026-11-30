@@ -431,12 +431,12 @@ The project is configured with multiple services in both `docker-compose.yml` an
 ---
 
 ### **6. MinIO Object Storage (`minio`)**
-- **Image**: `minio/minio:latest`
+- **Image**: `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` (a MinIO-compatible S3 server)
 - **Purpose**: Provides an **S3-compatible storage** for managing file uploads.
 - **Configuration**:
   - Runs the MinIO server with **console access on port 9001**.
   - Uses a persistent volume `minio_data` to store objects.
-- **Health Check**: Checks MinIO’s `/minio/health/live` endpoint to ensure it's ready.
+- **Health Check**: Runs `silo healthcheck ready`.
 - **Network**: Attached to `theater_network`.
 
 ---
@@ -492,7 +492,7 @@ To support **end-to-end (E2E) testing**, the project includes a **separate testi
     pytest -m e2e --maxfail=5 --disable-warnings -v --tb=short
     ```
   - Uses a dedicated **testing environment** (`ENVIRONMENT=testing`).
-- **Dependencies**: Waits for `mailhog` and `minio` before running tests.
+- **Dependencies**: Waits for MailHog to start, MongoDB to become healthy, and bucket setup to complete.
 - **Network**: Uses a separate network (`theater_network_test`).
 
 ---
@@ -507,7 +507,7 @@ To support **end-to-end (E2E) testing**, the project includes a **separate testi
 ---
 
 ### **3. Test MinIO Storage (`minio`)**
-- **Image**: `minio/minio:latest`
+- **Image**: `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` (a MinIO-compatible S3 server)
 - **Purpose**: Provides **S3-compatible storage** for E2E tests.
 - **Configuration**:
   - Uses **`minio-theater-test`** as the test container name.
@@ -719,19 +719,14 @@ If you prefer running the application **without Docker**, follow these steps:
 The project includes **E2E tests** that validate the system using a **separate testing environment**. These tests run inside **dedicated containers** using `docker-compose-tests.yml`.
 
 ### **Steps to Run E2E Tests**
-1. **Start the test environment**:
+1. **Start the dependencies and run the E2E tests**:
    ```bash
-   docker-compose -f docker-compose-tests.yml up --build
+   docker compose -f docker-compose-tests.yml run --build --rm web
    ```
 
-2. **Run E2E tests manually (inside a container)**:
+2. **Stop the test environment**:
    ```bash
-   docker exec -it backend_theater_test pytest -m e2e --maxfail=5 --disable-warnings -v --tb=short
-   ```
-
-3. **Stop the test environment**:
-   ```bash
-   docker-compose -f docker-compose-tests.yml down -v
+   docker compose -f docker-compose-tests.yml down -v
    ```
 
 ---
@@ -1007,7 +1002,7 @@ This will execute **only the integration tests**, ensuring that your API logic f
 To run the full **E2E test suite**, you need to start the test environment using Docker:
 
 ```bash
-docker-compose -f docker-compose-tests.yml up --build
+docker compose -f docker-compose-tests.yml run --build --rm web
 ```
 This will spin up all necessary services (database, MinIO, MailHog, FastAPI instance) and execute the **end-to-end tests** inside the test container.
 
