@@ -55,7 +55,11 @@ class UserActivityWebSocketManagerInterface(ABC):
     """Abstract interface for managing active WebSocket connections and broadcasting activity events."""
 
     active_connections: dict[int, list[WebSocket]]
-    activity_lock: Lock
+
+    @property
+    @abstractmethod
+    def activity_lock(self) -> Lock:
+        """Return the shared lock for connection and presence updates."""
 
     @abstractmethod
     async def connect(self, websocket: WebSocket, user_data: UserActivitySchema) -> None:

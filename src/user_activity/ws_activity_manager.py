@@ -12,9 +12,14 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
     """In-memory implementation of the WebSocket connection manager for user activity tracking."""
 
     def __init__(self) -> None:
-        """Initialize an empty mapping of user IDs to their active WebSocket connections."""
+        """Initialize the shared activity lock and the mapping of active connections."""
         self.active_connections: Dict[int, List[WebSocket]] = {}
-        self.activity_lock = Lock()
+        self._activity_lock = Lock()
+
+    @property
+    def activity_lock(self) -> Lock:
+        """Return the shared lock for connection and presence updates."""
+        return self._activity_lock
 
     async def connect(self, websocket: WebSocket, user_data: UserActivitySchema) -> None:
         """
