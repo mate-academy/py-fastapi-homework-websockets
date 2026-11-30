@@ -91,9 +91,9 @@ jobs:
         run: |
           cp .env.sample .env
 
-      - name: Start Docker Compose and wait for completion
+      - name: Run end-to-end tests
         run: |
-          docker compose -f docker-compose-tests.yml up --build --abort-on-container-exit --exit-code-from web --attach web
+          docker compose -f docker-compose-tests.yml run --build --rm web
 
       - name: Cleanup
         if: always()

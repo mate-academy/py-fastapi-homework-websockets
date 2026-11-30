@@ -682,8 +682,8 @@ async def test_login_user_success(client, db_session, jwt_manager, seed_user_gro
     """
     Test successful login.
 
-    Validates that access and refresh tokens are returned, the refresh token is stored in the database,
-    and both tokens are valid.
+    Validates that login returns valid tokens and that both refresh tokens are
+    stored when the same user logs in twice within one second.
     """
     user_payload = {
         "email": "testuser@example.com",
@@ -708,9 +708,15 @@ async def test_login_user_success(client, db_session, jwt_manager, seed_user_gro
         "email": user_payload["email"],
         "password": user_payload["password"]
     }
-    response = await client.post("/api/v1/accounts/login/", json=login_payload)
+    with patch("security.token_manager.datetime", wraps=datetime) as jwt_clock:
+        jwt_clock.now.return_value = datetime.now(timezone.utc)
+        response = await client.post("/api/v1/accounts/login/", json=login_payload)
+        second_response = await client.post("/api/v1/accounts/login/", json=login_payload)
+
     assert response.status_code == 201, "Expected status code 201 for successful login."
+    assert second_response.status_code == 201, second_response.text
     response_data = response.json()
+    second_refresh_token = second_response.json()["refresh_token"]
     assert "access_token" in response_data, "Access token is missing in the response."
     assert "refresh_token" in response_data, "Refresh token is missing in the response."
     assert response_data["access_token"], "Access token is empty."
@@ -724,15 +730,16 @@ async def test_login_user_success(client, db_session, jwt_manager, seed_user_gro
 
     stmt_refresh = select(RefreshTokenModel).where(RefreshTokenModel.user_id == user.id)
     result_refresh = await db_session.execute(stmt_refresh)
-    refresh_token_record = result_refresh.scalars().first()
-    assert refresh_token_record is not None, "Refresh token was not stored in the database."
-    assert refresh_token_record.token == response_data["refresh_token"], "Stored refresh token does not match."
+    refresh_token_records = result_refresh.scalars().all()
+    assert len(refresh_token_records) == 2
+    assert {record.token for record in refresh_token_records} == {response_data["refresh_token"], second_refresh_token}
 
-    expires_at = refresh_token_record.expires_at
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    for record in refresh_token_records:
+        expires_at = record.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
 
-    assert expires_at > datetime.now(timezone.utc), "Refresh token is already expired."
+        assert expires_at > datetime.now(timezone.utc), "Refresh token is already expired."
 
 
 @pytest.mark.asyncio

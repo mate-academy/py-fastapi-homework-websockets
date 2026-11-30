@@ -36,6 +36,7 @@ Welcome to the **Movie Theater API** project! This educational assignment is des
     - [2. Test MailHog Service (`mailhog`)](#2-test-mailhog-service-mailhog)
     - [3. Test MinIO Storage (`minio`)](#3-test-minio-storage-minio)
     - [4. Test MinIO Client (`minio_mc`)](#4-test-minio-client-minio_mc)
+  - [MinIO compatibility](#minio-compatibility)
   - [Volumes](#volumes)
   - [Networks](#networks)
   - [Summary (again)](#summary-1)
@@ -431,12 +432,12 @@ The project is configured with multiple services in both `docker-compose.yml` an
 ---
 
 ### **6. MinIO Object Storage (`minio`)**
-- **Image**: `minio/minio:latest`
+- **Image**: `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` (a MinIO-compatible S3 server)
 - **Purpose**: Provides an **S3-compatible storage** for managing file uploads.
 - **Configuration**:
-  - Runs the MinIO server with **console access on port 9001**.
+  - Runs the Silo server with **console access on port 9001**.
   - Uses a persistent volume `minio_data` to store objects.
-- **Health Check**: Checks MinIO’s `/minio/health/live` endpoint to ensure it's ready.
+- **Health Check**: Runs `silo healthcheck ready`.
 - **Network**: Attached to `theater_network`.
 
 ---
@@ -492,7 +493,7 @@ To support **end-to-end (E2E) testing**, the project includes a **separate testi
     pytest -m e2e --maxfail=5 --disable-warnings -v --tb=short
     ```
   - Uses a dedicated **testing environment** (`ENVIRONMENT=testing`).
-- **Dependencies**: Waits for `mailhog` and `minio` before running tests.
+- **Dependencies**: Waits for MailHog to start, MongoDB to become healthy, and bucket setup to complete.
 - **Network**: Uses a separate network (`theater_network_test`).
 
 ---
@@ -507,7 +508,7 @@ To support **end-to-end (E2E) testing**, the project includes a **separate testi
 ---
 
 ### **3. Test MinIO Storage (`minio`)**
-- **Image**: `minio/minio:latest`
+- **Image**: `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` (a MinIO-compatible S3 server)
 - **Purpose**: Provides **S3-compatible storage** for E2E tests.
 - **Configuration**:
   - Uses **`minio-theater-test`** as the test container name.
@@ -526,6 +527,38 @@ To support **end-to-end (E2E) testing**, the project includes a **separate testi
 - **Network**: Attached to `theater_network_test`.
 
 ---
+
+## MinIO compatibility
+
+Both Compose files pin `pgsty/silo:RELEASE.2026-11-12T00-00-00Z` as the S3 server. The GitHub Actions runner reported a registry pull error for `minio/minio:latest`. The Silo image was pulled successfully during verification.
+
+The `minio` service uses the existing `MINIO_*` settings, S3 API port `9000`, console port `9001`, and `/data` mount. Compose checks readiness with `silo healthcheck ready`. The existing client in `minio_mc` authenticates with the configured credentials, creates the `MINIO_STORAGE` bucket, and enables anonymous downloads. The app uses its existing aioboto3 client and path-style avatar URLs. [Silo server compatibility](https://silo.pigsty.cc/compatibility/server/)
+
+With a `.env` copied from `.env.sample`, the development check used the default Compose file. Silo became healthy, `minio_mc` created the bucket and applied the download policy, and a temporary object was uploaded with `mc`, read back with `mc`, and fetched without credentials over HTTP.
+
+```bash
+docker compose -p silo-dev-check run --build --rm minio_mc
+docker compose -p silo-dev-check run --rm --no-deps -T --entrypoint /bin/sh minio_mc -s <<'SH'
+set -eu
+endpoint="http://$MINIO_HOST:$MINIO_PORT"
+object=compatibility-smoke.txt
+mc alias set minio "$endpoint" "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"
+printf %s storage-smoke-ok | mc pipe "minio/$MINIO_STORAGE/$object"
+test "$(mc cat "minio/$MINIO_STORAGE/$object")" = storage-smoke-ok
+test "$(curl -fsS "$endpoint/$MINIO_STORAGE/$object")" = storage-smoke-ok
+mc rm "minio/$MINIO_STORAGE/$object"
+SH
+docker compose -p silo-dev-check down
+```
+
+The test configuration passed all 11 E2E tests using the same command as GitHub Actions. The avatar E2E test uploads a JPEG through FastAPI, checks its URL, and lists the stored object through aioboto3.
+
+```bash
+docker compose -p silo-e2e-check -f docker-compose-tests.yml run --build --rm web
+docker compose -p silo-e2e-check -f docker-compose-tests.yml down
+```
+
+These checks cover the project's single-node S3 configuration using fresh volumes.
 
 ## **Volumes**
 | Volume Name           | Purpose |
@@ -719,19 +752,14 @@ If you prefer running the application **without Docker**, follow these steps:
 The project includes **E2E tests** that validate the system using a **separate testing environment**. These tests run inside **dedicated containers** using `docker-compose-tests.yml`.
 
 ### **Steps to Run E2E Tests**
-1. **Start the test environment**:
+1. **Start the dependencies and run the E2E tests**:
    ```bash
-   docker-compose -f docker-compose-tests.yml up --build
+   docker compose -f docker-compose-tests.yml run --build --rm web
    ```
 
-2. **Run E2E tests manually (inside a container)**:
+2. **Stop the test environment**:
    ```bash
-   docker exec -it backend_theater_test pytest -m e2e --maxfail=5 --disable-warnings -v --tb=short
-   ```
-
-3. **Stop the test environment**:
-   ```bash
-   docker-compose -f docker-compose-tests.yml down -v
+   docker compose -f docker-compose-tests.yml down -v
    ```
 
 ---
@@ -1007,7 +1035,7 @@ This will execute **only the integration tests**, ensuring that your API logic f
 To run the full **E2E test suite**, you need to start the test environment using Docker:
 
 ```bash
-docker-compose -f docker-compose-tests.yml up --build
+docker compose -f docker-compose-tests.yml run --build --rm web
 ```
 This will spin up all necessary services (database, MinIO, MailHog, FastAPI instance) and execute the **end-to-end tests** inside the test container.
 

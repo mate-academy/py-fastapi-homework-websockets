@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from typing import List
+from asyncio import Lock
+from typing import List, Optional
 
 from fastapi import WebSocket
 
@@ -27,7 +28,7 @@ class UserActivityRepoInterface(ABC):
         pass
 
     @abstractmethod
-    async def update_user_activity(self, user_data: UpdateUserActivitySchema) -> UpdateUserActivitySchema:
+    async def update_user_activity(self, user_data: UpdateUserActivitySchema) -> UserActivitySchema:
         """
         Update a user's activity status.
 
@@ -52,6 +53,13 @@ class UserActivityRepoInterface(ABC):
 
 class UserActivityWebSocketManagerInterface(ABC):
     """Abstract interface for managing active WebSocket connections and broadcasting activity events."""
+
+    active_connections: dict[int, list[WebSocket]]
+
+    @property
+    @abstractmethod
+    def activity_lock(self) -> Lock:
+        """Return the shared lock for connection and presence updates."""
 
     @abstractmethod
     async def connect(self, websocket: WebSocket, user_data: UserActivitySchema) -> None:
@@ -82,7 +90,7 @@ class UserActivityWebSocketManagerInterface(ABC):
         pass
 
     @abstractmethod
-    async def _broadcast(self, message: dict, exclude: int = None) -> None:
+    async def _broadcast(self, message: dict, exclude: Optional[int] = None) -> None:
         """
         Broadcast a message to all connected users, optionally excluding one user.
 
