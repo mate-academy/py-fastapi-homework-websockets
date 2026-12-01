@@ -498,7 +498,7 @@ To support **end-to-end (E2E) testing**, the project includes a **separate testi
 ---
 
 ### **2. Test MailHog Service (`mailhog`)**
-- **Image**: `mailhog/mailhog`
+- **Image**: `mailhog/mailhog:v1.0.1`
 - **Purpose**: Provides an SMTP server for email testing.
 - **Configuration**:
   - Exposes **MailHog UI on port 8025** and **SMTP on port 1025**.
