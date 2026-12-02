@@ -1,5 +1,6 @@
 from typing import List
 
+from pymongo import ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
 from schemas.user_activity import UserBaseDTO, UpdateUserActivitySchema, UserActivitySchema
@@ -28,7 +29,17 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             None
         """
-        # Write your code here
+        collection = self.db["user_activity"]
+        await collection.update_one(
+            {"user_id": user_data.id},
+            {
+                "$set": {
+                    "email": user_data.email,
+                    "status": "offline"
+                }
+            },
+            upsert=True
+        )
 
     async def update_user_activity(
             self,
@@ -43,7 +54,18 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             UserActivitySchema: The updated activity record.
         """
-        # Write your code here
+        collection = self.db["user_activity"]
+        user_data_dump = user_data.model_dump(exclude_none=True)
+
+        user_activity = await collection.find_one_and_update(
+            {"user_id": user_data.user_id},
+            {"$set": user_data_dump},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+            projection={"_id": 0}
+        )
+
+        return UserActivitySchema.model_validate(user_activity)
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
         """
@@ -52,4 +74,11 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             List[UserActivitySchema]: A list of activity records for all online users.
         """
-        # Write your code here
+        collection = self.db["user_activity"]
+        cursor = collection.find({"status": "online"})
+        user_activity_list = []
+
+        async for user in cursor:
+            user_activity_list.append(UserActivitySchema.model_validate(user))
+
+        return user_activity_list
