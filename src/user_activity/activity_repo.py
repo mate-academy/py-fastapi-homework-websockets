@@ -75,7 +75,7 @@ class UserActivityRepository(UserActivityRepoInterface):
             List[UserActivitySchema]: A list of activity records for all online users.
         """
         collection = self.db["user_activity"]
-        cursor = collection.find({"status": "online"})
+        cursor = collection.find({"status": "online"}, projection={"_id": 0})
         user_activity_list = []
 
         async for user in cursor:

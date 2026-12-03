@@ -113,6 +113,8 @@ class UserActivityService(UserActivityServiceInterface):
             while True:
                 await websocket.receive_json()
         except WebSocketDisconnect:
+            pass
+        finally:
             await self.activity_ws_manager.disconnect(user_id, websocket)
             user_data = UpdateUserActivitySchema(
                 user_id=user_id,

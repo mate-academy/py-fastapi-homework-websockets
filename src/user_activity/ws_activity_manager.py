@@ -81,7 +81,7 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        connections = self.active_connections[user_id]
+        connections = self.active_connections.get(user_id, [])
 
         for connection in connections:
             await connection.send_json(message)
