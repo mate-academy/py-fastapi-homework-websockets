@@ -24,7 +24,14 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        if self.active_connections.get(user_data.user_id):
+            self.active_connections[user_data.user_id].append(websocket)
+        else:
+            self.active_connections[user_data.user_id] = [websocket]
+            user_data_dump = user_data.model_dump(mode="json")
+            message = {"event": "user_connected", "user": user_data_dump}
+
+            await self._broadcast(message, user_data.user_id)
 
     async def disconnect(self, user_id: int, websocket: WebSocket) -> None:
         """
@@ -38,7 +45,13 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        self.active_connections[user_id].remove(websocket)
+
+        if not self.active_connections[user_id]:
+            del self.active_connections[user_id]
+            message = {"event": "user_disconnected", "user_id": user_id}
+
+            await self._broadcast(message)
 
     async def _broadcast(self, message: dict, exclude: int = None) -> None:
         """
@@ -51,7 +64,11 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        for connections in list(self.active_connections.items()):
+            if connections[0] == exclude:
+                continue
+            for connection in connections[1]:
+                await connection.send_json(message)
 
     async def send_personal_message(self, message: dict, user_id: int) -> None:
         """
@@ -64,4 +81,7 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        connections = self.active_connections.get(user_id, [])
+
+        for connection in connections:
+            await connection.send_json(message)
