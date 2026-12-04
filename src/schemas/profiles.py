@@ -26,7 +26,7 @@ class ProfileCreateSchema(BaseModel):
             last_name: str = Form(...),
             gender: str = Form(...),
             date_of_birth: date = Form(...),
-            info: str = Form(...),
+            info: str = Form(""),
             avatar: UploadFile = File(...)
     ) -> "ProfileCreateSchema":
         return cls(
