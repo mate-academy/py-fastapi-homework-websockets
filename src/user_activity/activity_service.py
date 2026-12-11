@@ -9,7 +9,7 @@ from exceptions import BaseSecurityError
 from user_activity.interfaces import (
     UserActivityServiceInterface,
     UserActivityWebSocketManagerInterface,
-    UserActivityRepoInterface
+    UserActivityRepoInterface,
 )
 
 
@@ -20,7 +20,7 @@ class UserActivityService(UserActivityServiceInterface):
         self,
         manager: UserActivityWebSocketManagerInterface,
         activity_repo: UserActivityRepoInterface,
-        jwt_auth_manager: JWTAuthManagerInterface
+        jwt_auth_manager: JWTAuthManagerInterface,
     ) -> None:
         """
         Initialize the service with its collaborating components.
@@ -74,22 +74,36 @@ class UserActivityService(UserActivityServiceInterface):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
 
-        user_update_schema = UpdateUserActivitySchema(user_id=user_id, status="online",
-            connected_at=datetime.now(timezone.utc))
-        user_updated_data = await self.activity_repo.update_user_activity(user_update_schema)
+        user_update_schema = UpdateUserActivitySchema(
+            user_id=user_id, status="online", connected_at=datetime.now(timezone.utc)
+        )
+        user_updated_data = await self.activity_repo.update_user_activity(
+            user_update_schema
+        )
         await self.activity_ws_manager.connect(websocket, user_updated_data)
         online_users = await self.activity_repo.get_all_active_users()
-        await self.activity_ws_manager.send_personal_message(message={"event": "online_users",
-                                                                      "users": [user_data.model_dump(mode="json") for
-                                                                                user_data in online_users]},
-            user_id=user_id)
+        await self.activity_ws_manager.send_personal_message(
+            message={
+                "event": "online_users",
+                "users": [
+                    user_data.model_dump(mode="json") for user_data in online_users
+                ],
+            },
+            user_id=user_id,
+        )
 
         try:
             while True:
                 await websocket.receive_json()
         except WebSocketDisconnect:
-            await self.activity_ws_manager.disconnect(user_id=user_id, websocket=websocket)
+            await self.activity_ws_manager.disconnect(
+                user_id=user_id, websocket=websocket
+            )
             if user_id not in self.activity_ws_manager.active_connections:
                 await self.activity_repo.update_user_activity(
-                    UpdateUserActivitySchema(user_id=user_id, status="offline",
-                        disconnected_at=datetime.now(timezone.utc)))
+                    UpdateUserActivitySchema(
+                        user_id=user_id,
+                        status="offline",
+                        disconnected_at=datetime.now(timezone.utc),
+                    )
+                )

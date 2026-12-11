@@ -12,7 +12,9 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         """Initialize an empty mapping of user IDs to their active WebSocket connections."""
         self.active_connections: Dict[int, List[WebSocket]] = {}
 
-    async def connect(self, websocket: WebSocket, user_data: UserActivitySchema) -> None:
+    async def connect(
+        self, websocket: WebSocket, user_data: UserActivitySchema
+    ) -> None:
         """
         Register a new WebSocket connection for a user and broadcast a
         "user_connected" event if this is the user's first active connection.
@@ -27,8 +29,13 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         self.active_connections.setdefault(user_data.user_id, []).append(websocket)
 
         if len(self.active_connections[user_data.user_id]) == 1:
-            await self._broadcast(message={"event": "user_connected", "user": user_data.model_dump(mode="json")},
-                exclude=user_data.user_id)
+            await self._broadcast(
+                message={
+                    "event": "user_connected",
+                    "user": user_data.model_dump(mode="json"),
+                },
+                exclude=user_data.user_id,
+            )
 
     async def disconnect(self, user_id: int, websocket: WebSocket) -> None:
         """
@@ -42,11 +49,17 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        if user_id in self.active_connections and websocket in self.active_connections[user_id]:
+        if (
+            user_id in self.active_connections
+            and websocket in self.active_connections[user_id]
+        ):
             self.active_connections[user_id].remove(websocket)
             if not self.active_connections[user_id]:
                 del self.active_connections[user_id]
-                await self._broadcast(message={"event": "user_disconnected", "user_id": user_id}, exclude=user_id)
+                await self._broadcast(
+                    message={"event": "user_disconnected", "user_id": user_id},
+                    exclude=user_id,
+                )
 
     async def _broadcast(self, message: dict, exclude: int | None = None) -> None:
         """
