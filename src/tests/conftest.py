@@ -18,7 +18,7 @@ from storages import S3StorageClient
 from tests.doubles.fakes.storage import FakeS3Storage
 from tests.doubles.fakes.activity import FakeUserActivityRepo
 from tests.doubles.stubs.emails import StubEmailSender
-from user_activity.dependencies import get_mongo_db, get_user_activity_repository
+from user_activity.dependencies import get_user_activity_repository
 
 
 def pytest_configure(config):
