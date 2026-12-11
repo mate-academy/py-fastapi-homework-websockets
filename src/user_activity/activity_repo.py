@@ -1,5 +1,7 @@
 from typing import List
 
+from jmespath.ast import projection
+from pymongo import ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
 from schemas.user_activity import UserBaseDTO, UpdateUserActivitySchema, UserActivitySchema
@@ -28,11 +30,13 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             None
         """
-        # Write your code here
+        await self.db["user_activity"].update_one({"user_id": user_data.id},
+            {"$set": {"email": user_data.email, "status": "offline", "connected_at": None, "disconnected_at": None}},
+            upsert=True)
 
     async def update_user_activity(
-            self,
-            user_data: UpdateUserActivitySchema
+        self,
+        user_data: UpdateUserActivitySchema
     ) -> UserActivitySchema:
         """
         Update (or create) a user's activity record and return the resulting document.
@@ -43,7 +47,11 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             UserActivitySchema: The updated activity record.
         """
-        # Write your code here
+        activity = await self.db["user_activity"].find_one_and_update({"user_id": user_data.user_id},
+            {"$set": user_data.model_dump(exclude_none=True)}, projection={"_id": 0}, upsert=True,
+            return_document=ReturnDocument.AFTER)
+        activity_schema = UserActivitySchema.model_validate(activity)
+        return activity_schema
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
         """
@@ -52,4 +60,5 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             List[UserActivitySchema]: A list of activity records for all online users.
         """
-        # Write your code here
+        return [UserActivitySchema.model_validate(user_activities) async for user_activities in
+                self.db["user_activity"].find({"status": "online"}, projection={"_id": 0})]
