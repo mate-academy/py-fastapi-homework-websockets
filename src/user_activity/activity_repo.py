@@ -1,6 +1,5 @@
 from typing import List
 
-from jmespath.ast import projection
 from pymongo import ReturnDocument
 from pymongo.asynchronous.database import AsyncDatabase
 
