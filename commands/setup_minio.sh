@@ -16,8 +16,8 @@ fi
 echo "Setting bucket policy to public..."
 mc anonymous set download minio/"$MINIO_STORAGE"
 
-echo "Getting policy info..."
-mc anonymous get minio/"$MINIO_STORAGE"
+#echo "Getting policy info..."
+#mc anonymous get minio/"$MINIO_STORAGE"
 
 echo "MinIO configuration completed!"
 exit 0

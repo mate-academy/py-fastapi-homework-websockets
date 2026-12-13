@@ -1,9 +1,9 @@
 FROM alpine:latest
 
-RUN apk add --no-cache curl dos2unix minio-client
+RUN apk add --no-cache curl dos2unix && \
+    curl -fsSL https://dl.min.io/aistor/mc/release/linux-amd64/mc -o /usr/local/bin/mc && \
+    chmod +x /usr/local/bin/mc && \
+    mkdir -p /commands
 
-RUN ln -s /usr/bin/mcli /usr/bin/mc
-
-COPY ./commands/setup_minio.sh /commands/setup_minio.sh
-
+COPY commands/setup_minio.sh /commands/setup_minio.sh
 RUN dos2unix /commands/setup_minio.sh && chmod +x /commands/setup_minio.sh

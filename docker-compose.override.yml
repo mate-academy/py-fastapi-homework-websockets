@@ -1,0 +1,13 @@
+services:
+  db:
+    healthcheck:
+      timeout: 30s
+      retries: 20
+      start_period: 600s
+
+  mongodb:
+    healthcheck:
+      interval: 30s
+      timeout: 60s
+      retries: 20
+      start_period: 600s
