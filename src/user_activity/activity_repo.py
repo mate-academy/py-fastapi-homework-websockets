@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from pymongo.asynchronous.database import AsyncDatabase
 
@@ -28,12 +28,16 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             None
         """
-        # Write your code here
+        await self.db["user_activity"].update_one(
+            {"user_id": user_data.id},
+            {"$set": {"email": user_data.email, "status": "offline"}},
+            upsert=True
+        )
 
     async def update_user_activity(
             self,
             user_data: UpdateUserActivitySchema
-    ) -> UserActivitySchema:
+    ) -> Optional[UserActivitySchema]:
         """
         Update (or create) a user's activity record and return the resulting document.
 
@@ -43,7 +47,13 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             UserActivitySchema: The updated activity record.
         """
-        # Write your code here
+        query = {"user_id": user_data.user_id}
+        await self.db["user_activity"].update_one(
+            query,
+            {"$set": user_data.model_dump(exclude_none=True)}
+        )
+        document = await self.db["user_activity"].find_one(query, {"_id": 0})
+        return UserActivitySchema(**document) if document else None
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
         """
@@ -52,4 +62,5 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             List[UserActivitySchema]: A list of activity records for all online users.
         """
-        # Write your code here
+        cursor = self.db["user_activity"].find({"status": "online"}, {"_id": 0})
+        return [UserActivitySchema(**document) async for document in cursor]
