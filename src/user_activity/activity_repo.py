@@ -1,7 +1,8 @@
-from typing import List, Optional
+from typing import List
 
 from pymongo.asynchronous.database import AsyncDatabase
 
+from exceptions import UserActivityNotFoundError
 from schemas.user_activity import UserBaseDTO, UpdateUserActivitySchema, UserActivitySchema
 from user_activity.interfaces import UserActivityRepoInterface
 
@@ -10,24 +11,11 @@ class UserActivityRepository(UserActivityRepoInterface):
     """MongoDB-backend implementation of the user activity repository."""
 
     def __init__(self, db: AsyncDatabase) -> None:
-        """
-        Initialize the repository with a MongoDB database instance.
-
-        Args:
-            db (AsyncDatabase): The Motor async MongoDB database instance.
-        """
+        """Initialize the repository with a MongoDB database instance."""
         self.db = db
 
     async def create_user_activity(self, user_data: UserBaseDTO) -> None:
-        """
-        Create or reset a user's activity record with an initial "offline" status.
-
-        Args:
-            user_data (UserBaseDTO): Basic user data (id and email) to seed the activity record.
-
-        Returns:
-            None
-        """
+        """Create or reset a user's activity record with an "offline" status."""
         await self.db["user_activity"].update_one(
             {"user_id": user_data.id},
             {"$set": {"email": user_data.email, "status": "offline"}},
@@ -37,15 +25,12 @@ class UserActivityRepository(UserActivityRepoInterface):
     async def update_user_activity(
             self,
             user_data: UpdateUserActivitySchema
-    ) -> Optional[UserActivitySchema]:
+    ) -> UserActivitySchema:
         """
-        Update (or create) a user's activity record and return the resulting document.
+        Update a user's activity record and return the resulting document.
 
-        Args:
-            user_data (UpdateUserActivitySchema): Fields to update on the user's activity record.
-
-        Returns:
-            UserActivitySchema: The updated activity record.
+        Raises:
+            UserActivityNotFoundError: If the user has no activity record.
         """
         query = {"user_id": user_data.user_id}
         await self.db["user_activity"].update_one(
@@ -53,14 +38,11 @@ class UserActivityRepository(UserActivityRepoInterface):
             {"$set": user_data.model_dump(exclude_none=True)}
         )
         document = await self.db["user_activity"].find_one(query, {"_id": 0})
-        return UserActivitySchema(**document) if document else None
+        if document is None:
+            raise UserActivityNotFoundError(f"No activity record for user {user_data.user_id}.")
+        return UserActivitySchema(**document)
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
-        """
-        Retrieve all users that currently have an "online" status.
-
-        Returns:
-            List[UserActivitySchema]: A list of activity records for all online users.
-        """
+        """Return the activity records of all online users."""
         cursor = self.db["user_activity"].find({"status": "online"}, {"_id": 0})
         return [UserActivitySchema(**document) async for document in cursor]
