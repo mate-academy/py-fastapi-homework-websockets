@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import suppress
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -6,7 +7,7 @@ from fastapi import WebSocket, WebSocketDisconnect, status
 
 from schemas.user_activity import UpdateUserActivitySchema
 from security.interfaces import JWTAuthManagerInterface
-from exceptions import TokenExpiredError, InvalidTokenError
+from exceptions import TokenExpiredError, InvalidTokenError, UserActivityNotFoundError
 from user_activity.interfaces import (
     UserActivityServiceInterface,
     UserActivityWebSocketManagerInterface,
@@ -60,14 +61,15 @@ class UserActivityService(UserActivityServiceInterface):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
 
-        user = await self.activity_repo.update_user_activity(
-            UpdateUserActivitySchema(
-                user_id=user_id,
-                status="online",
-                connected_at=datetime.now(timezone.utc)
+        try:
+            user = await self.activity_repo.update_user_activity(
+                UpdateUserActivitySchema(
+                    user_id=user_id,
+                    status="online",
+                    connected_at=datetime.now(timezone.utc)
+                )
             )
-        )
-        if user is None:
+        except UserActivityNotFoundError:
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
 
@@ -84,7 +86,8 @@ class UserActivityService(UserActivityServiceInterface):
             )
 
             while True:
-                await websocket.receive_text()
+                with suppress(ValueError, KeyError):
+                    await websocket.receive_json()
         except WebSocketDisconnect:
             pass
         finally:
@@ -129,10 +132,11 @@ class UserActivityService(UserActivityServiceInterface):
         await self.activity_ws_manager.disconnect(user_id, websocket)
 
         if user_id not in self.activity_ws_manager.active_connections:
-            await self.activity_repo.update_user_activity(
-                UpdateUserActivitySchema(
-                    user_id=user_id,
-                    status="offline",
-                    disconnected_at=datetime.now(timezone.utc)
+            with suppress(UserActivityNotFoundError):
+                await self.activity_repo.update_user_activity(
+                    UpdateUserActivitySchema(
+                        user_id=user_id,
+                        status="offline",
+                        disconnected_at=datetime.now(timezone.utc)
+                    )
                 )
-            )
