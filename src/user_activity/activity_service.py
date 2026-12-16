@@ -120,7 +120,7 @@ class UserActivityService(UserActivityServiceInterface):
 
     async def _cleanup(self, user_id: int, websocket: WebSocket) -> None:
         """
-        Unregister the connection and mark the user offline if it was the last one.
+        Unregister the connection and mark the user offline.
 
         Args:
             user_id (int): The ID of the disconnected user.
@@ -131,12 +131,11 @@ class UserActivityService(UserActivityServiceInterface):
         """
         await self.activity_ws_manager.disconnect(user_id, websocket)
 
-        if user_id not in self.activity_ws_manager.active_connections:
-            with suppress(UserActivityNotFoundError):
-                await self.activity_repo.update_user_activity(
-                    UpdateUserActivitySchema(
-                        user_id=user_id,
-                        status="offline",
-                        disconnected_at=datetime.now(timezone.utc)
-                    )
+        with suppress(UserActivityNotFoundError):
+            await self.activity_repo.update_user_activity(
+                UpdateUserActivitySchema(
+                    user_id=user_id,
+                    status="offline",
+                    disconnected_at=datetime.now(timezone.utc)
                 )
+            )
