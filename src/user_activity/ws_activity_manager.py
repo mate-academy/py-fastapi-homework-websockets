@@ -1,5 +1,7 @@
-from fastapi import WebSocket
+from contextlib import suppress
 from typing import Dict, List
+
+from fastapi import WebSocket, WebSocketDisconnect
 
 from schemas.user_activity import UserActivitySchema
 from user_activity.interfaces import UserActivityWebSocketManagerInterface
@@ -24,7 +26,14 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        connections = self.active_connections.setdefault(user_data.user_id, [])
+        connections.append(websocket)
+
+        if len(connections) == 1:
+            await self._broadcast(
+                {"event": "user_connected", "user": user_data.model_dump(mode="json")},
+                exclude=user_data.user_id
+            )
 
     async def disconnect(self, user_id: int, websocket: WebSocket) -> None:
         """
@@ -38,7 +47,14 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        connections = self.active_connections.get(user_id, [])
+        if websocket not in connections:
+            return
+
+        connections.remove(websocket)
+        if not connections:
+            del self.active_connections[user_id]
+            await self._broadcast({"event": "user_disconnected", "user_id": user_id})
 
     async def _broadcast(self, message: dict, exclude: int = None) -> None:
         """
@@ -51,7 +67,9 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        for user_id in list(self.active_connections):
+            if user_id != exclude:
+                await self.send_personal_message(message, user_id)
 
     async def send_personal_message(self, message: dict, user_id: int) -> None:
         """
@@ -64,4 +82,6 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        for websocket in list(self.active_connections.get(user_id, [])):
+            with suppress(WebSocketDisconnect, RuntimeError):
+                await websocket.send_json(message)
