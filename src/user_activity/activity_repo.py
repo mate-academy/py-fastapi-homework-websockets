@@ -10,46 +10,42 @@ class UserActivityRepository(UserActivityRepoInterface):
     """MongoDB-backend implementation of the user activity repository."""
 
     def __init__(self, db: AsyncDatabase) -> None:
-        """
-        Initialize the repository with a MongoDB database instance.
-
-        Args:
-            db (AsyncDatabase): The Motor async MongoDB database instance.
-        """
         self.db = db
+        self.collection = db["user_activity"]
 
     async def create_user_activity(self, user_data: UserBaseDTO) -> None:
-        """
-        Create or reset a user's activity record with an initial "offline" status.
-
-        Args:
-            user_data (UserBaseDTO): Basic user data (id and email) to seed the activity record.
-
-        Returns:
-            None
-        """
-        # Write your code here
+        await self.collection.update_one(
+            {"user_id": user_data.id},
+            {
+                "$set": {
+                    "user_id": user_data.id,
+                    "email": user_data.email,
+                    "status": "offline",
+                }
+            },
+            upsert=True,
+        )
 
     async def update_user_activity(
             self,
             user_data: UpdateUserActivitySchema
     ) -> UserActivitySchema:
-        """
-        Update (or create) a user's activity record and return the resulting document.
+        update_fields = user_data.model_dump(exclude_none=True)
+        update_fields.pop("user_id", None)
 
-        Args:
-            user_data (UpdateUserActivitySchema): Fields to update on the user's activity record.
+        await self.collection.update_one(
+            {"user_id": user_data.user_id},
+            {"$set": update_fields},
+            upsert=True,
+        )
 
-        Returns:
-            UserActivitySchema: The updated activity record.
-        """
-        # Write your code here
+        document = await self.collection.find_one(
+            {"user_id": user_data.user_id},
+            {"_id": 0},
+        )
+        return UserActivitySchema(**document)
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
-        """
-        Retrieve all users that currently have an "online" status.
-
-        Returns:
-            List[UserActivitySchema]: A list of activity records for all online users.
-        """
-        # Write your code here
+        cursor = self.collection.find({"status": "online"}, {"_id": 0})
+        documents = await cursor.to_list(length=None)
+        return [UserActivitySchema(**doc) for doc in documents]

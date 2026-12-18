@@ -27,6 +27,8 @@ services:
         condition: service_started
       minio:
         condition: service_healthy
+      mongodb:
+        condition: service_healthy
     volumes:
       - ./src:/usr/src/fastapi
     networks:
@@ -42,9 +44,9 @@ services:
       - theater_network_test
 
   minio:
-    image: minio/minio:latest
+    image: cgr.dev/chainguard/minio:latest-dev
     container_name: minio-theater-test
-    command: server --console-address ":9001" /data
+    command: server /data --console-address ":9001"
     ports:
       - "9000:9000"
       - "9001:9001"
@@ -57,10 +59,11 @@ services:
     volumes:
       - minio_data_test:/data
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
+      test: [ "CMD-SHELL", "wget -q --spider http://localhost:9000/minio/health/live || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 5s
     networks:
       - theater_network_test
 
