@@ -92,16 +92,16 @@ services:
       - theater_network
 
   minio:
-    image: minio/minio:latest
+    image: bitnamilegacy/minio:2025.4.22
     container_name: minio-theater
-    command: server --console-address ":9001" /data
+    command: server --console-address ":9001" /bitnami/minio/data
     ports:
       - "9000:9000"
       - "9001:9001"
     env_file:
       - .env
     volumes:
-      - minio_data:/data
+      - minio_data:/bitnami/minio/data
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
       interval: 10s

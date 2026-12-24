@@ -28,7 +28,19 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             None
         """
-        # Write your code here
+        await self.db["user_activity"].update_one(
+            {"user_id": user_data.id},
+            {
+                "$set": {
+                    "user_id": user_data.id,
+                    "email": str(user_data.email),
+                    "status": "offline",
+                    "connected_at": None,
+                    "disconnected_at": None,
+                }
+            },
+            upsert=True,
+        )
 
     async def update_user_activity(
             self,
@@ -43,7 +55,19 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             UserActivitySchema: The updated activity record.
         """
-        # Write your code here
+        update_data = user_data.model_dump(exclude_none=True)
+        user_id = update_data.pop("user_id")
+
+        await self.db["user_activity"].update_one(
+            {"user_id": user_id},
+            {"$set": update_data},
+        )
+
+        document = await self.db["user_activity"].find_one(
+            {"user_id": user_id},
+            {"_id": 0},
+        )
+        return UserActivitySchema.model_validate(document)
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
         """
@@ -52,4 +76,9 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             List[UserActivitySchema]: A list of activity records for all online users.
         """
-        # Write your code here
+        cursor = self.db["user_activity"].find(
+            {"status": "online"},
+            {"_id": 0},
+        )
+        documents = await cursor.to_list(length=None)
+        return [UserActivitySchema.model_validate(document) for document in documents]
