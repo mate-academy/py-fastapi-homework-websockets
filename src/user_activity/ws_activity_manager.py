@@ -1,5 +1,5 @@
 from fastapi import WebSocket
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from schemas.user_activity import UserActivitySchema
 from user_activity.interfaces import UserActivityWebSocketManagerInterface
@@ -24,9 +24,23 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        user_id = user_data.user_id
 
-    async def disconnect(self, user_id: int, websocket: WebSocket) -> None:
+        if user_id not in self.active_connections:
+            self.active_connections[user_id] = []
+
+        is_first_connection = len(self.active_connections[user_id]) == 0
+
+        self.active_connections[user_id].append(websocket)
+
+        if is_first_connection:
+            message = {
+                "event": "user_connected",
+                "user": user_data.model_dump(mode="json")
+            }
+            await self._broadcast(message, exclude=user_id)
+
+    async def disconnect(self, user_id: int, websocket: WebSocket) -> bool:
         """
         Remove a WebSocket connection for a user and broadcast a
         "user_disconnected" event once the user has no active connections left.
@@ -36,11 +50,24 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
             websocket (WebSocket): The WebSocket connection to remove.
 
         Returns:
-            None
+            bool: Whether the last connection was removed.
         """
-        # Write your code here
+        sockets = self.active_connections.get(user_id)
+        if sockets is None or websocket not in sockets:
+            return False
 
-    async def _broadcast(self, message: dict, exclude: int = None) -> None:
+        sockets.remove(websocket)
+        if sockets:
+            return False
+
+        del self.active_connections[user_id]
+        await self._broadcast({
+            "event": "user_disconnected",
+            "user_id": user_id
+        })
+        return True
+
+    async def _broadcast(self, message: dict, exclude: Optional[int] = None) -> None:
         """
         Send a message to all connected users, optionally skipping one user.
 
@@ -51,7 +78,15 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        for uid, sockets in list(self.active_connections.items()):
+            if uid == exclude:
+                continue
+
+            for socket in list(sockets):
+                try:
+                    await socket.send_json(message)
+                except Exception:
+                    pass
 
     async def send_personal_message(self, message: dict, user_id: int) -> None:
         """
@@ -64,4 +99,8 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        for socket in list(self.active_connections.get(user_id, [])):
+            try:
+                await socket.send_json(message)
+            except Exception:
+                pass
