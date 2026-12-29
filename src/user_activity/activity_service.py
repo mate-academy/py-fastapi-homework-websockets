@@ -9,7 +9,7 @@ from exceptions import TokenExpiredError, InvalidTokenError
 from user_activity.interfaces import (
     UserActivityServiceInterface,
     UserActivityWebSocketManagerInterface,
-    UserActivityRepoInterface
+    UserActivityRepoInterface,
 )
 
 
@@ -17,10 +17,10 @@ class UserActivityService(UserActivityServiceInterface):
     """Coordinates authentication and lifecycle handling for user activity WebSocket connections."""
 
     def __init__(
-            self,
-            manager: UserActivityWebSocketManagerInterface,
-            activity_repo: UserActivityRepoInterface,
-            jwt_auth_manager: JWTAuthManagerInterface
+        self,
+        manager: UserActivityWebSocketManagerInterface,
+        activity_repo: UserActivityRepoInterface,
+        jwt_auth_manager: JWTAuthManagerInterface,
     ) -> None:
         """
         Initialize the service with its collaborating components.
@@ -49,4 +49,78 @@ class UserActivityService(UserActivityServiceInterface):
         Returns:
             None
         """
-        # Write your code here
+        await websocket.accept()
+
+        try:
+            auth_data = await asyncio.wait_for(
+                websocket.receive_json(),
+                timeout=30,
+            )
+        except asyncio.TimeoutError:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+        except WebSocketDisconnect:
+            return
+
+        if not isinstance(auth_data, dict):
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
+        token = auth_data.get("token")
+
+        if not isinstance(token, str) or not token:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
+        try:
+            token_data = self.jwt_auth_manager.decode_access_token(token)
+        except (TokenExpiredError, InvalidTokenError):
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
+        user_id = token_data.get("user_id")
+
+        if not isinstance(user_id, int) or isinstance(user_id, bool):
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
+        user_activity = await self.activity_repo.update_user_activity(
+            UpdateUserActivitySchema(
+                user_id=user_id,
+                status="online",
+                connected_at=datetime.now(timezone.utc),
+            )
+        )
+
+        await self.activity_ws_manager.connect(websocket, user_activity)
+
+        try:
+            active_users = await self.activity_repo.get_all_active_users()
+
+            await self.activity_ws_manager.send_personal_message(
+                {
+                    "event": "online_users",
+                    "users": [
+                        user.model_dump(mode="json") for user in active_users
+                    ],
+                },
+                user_id,
+            )
+
+            while True:
+                await websocket.receive_json()
+
+        except WebSocketDisconnect:
+            pass
+
+        finally:
+            await self.activity_ws_manager.disconnect(user_id, websocket)
+
+            if user_id not in self.activity_ws_manager.active_connections:
+                await self.activity_repo.update_user_activity(
+                    UpdateUserActivitySchema(
+                        user_id=user_id,
+                        status="offline",
+                        disconnected_at=datetime.now(timezone.utc),
+                    )
+                )
