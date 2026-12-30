@@ -27,7 +27,7 @@ class UserActivityService(UserActivityServiceInterface):
         Initialize the service with its collaborating components.
 
         Args:
-            manager (UserActivityWebSocketManagerInterface): Manager responsible for tracking
+            manager (UserActivityWebSocketManagerInterface): Manager responsible for tracking1
                 active WebSocket connections and broadcasting events.
             activity_repo (UserActivityRepoInterface): Repository used to persist user activity state.
             jwt_auth_manager (JWTAuthManagerInterface): Manager used to decode and validate access tokens.
