@@ -73,7 +73,8 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             List[UserActivitySchema]: A list of activity records for all online users.
         """
-        return await self.collection.find(
+        users = self.collection.find(
             {"status": "online"},
             {"_id": 0}
         ).to_list()
+        return [UserActivitySchema(**user) for user in await users]
