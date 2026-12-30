@@ -24,7 +24,13 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        payload = {
+            "event": "user_connected",
+            "user": user_data.model_dump(mode="json")
+        }
+        self.active_connections.setdefault(user_data.user_id, []).append(websocket)
+        if len(self.active_connections[user_data.user_id]) == 1:
+            await self._broadcast(payload, exclude=user_data.user_id)
 
     async def disconnect(self, user_id: int, websocket: WebSocket) -> None:
         """
@@ -38,7 +44,16 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        payload = {
+            "event": "user_disconnected",
+            "user_id": user_id
+        }
+        user_ws_list = self.active_connections.get(user_id)
+        if user_ws_list:
+            user_ws_list.remove(websocket)
+        if not user_ws_list:
+            self.active_connections.pop(user_id)
+            await self._broadcast(payload)
 
     async def _broadcast(self, message: dict, exclude: int = None) -> None:
         """
@@ -51,7 +66,11 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        for user_id, connections in self.active_connections.items():
+            if user_id == exclude:
+                continue
+            for conn in connections:
+                await conn.send_json(message)
 
     async def send_personal_message(self, message: dict, user_id: int) -> None:
         """
@@ -64,4 +83,5 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        # Write your code here
+        for conn in self.active_connections[user_id]:
+            await conn.send_json(message)
