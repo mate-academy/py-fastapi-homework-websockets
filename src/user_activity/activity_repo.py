@@ -70,15 +70,13 @@ class UserActivityRepository(UserActivityRepoInterface):
         unset_fields: Dict[str, str] = {}
 
         if user_data.status == "offline":
+            if user_data.disconnected_at is not None:
+                set_fields["disconnected_at"] = user_data.disconnected_at
             unset_fields["connected_at"] = ""
-            unset_fields["disconnected_at"] = ""
         else:
             if user_data.connected_at is not None:
                 set_fields["connected_at"] = user_data.connected_at
-            if user_data.disconnected_at is not None:
-                set_fields["disconnected_at"] = user_data.disconnected_at
-            else:
-                unset_fields["disconnected_at"] = ""
+            unset_fields["disconnected_at"] = ""
 
         update_doc: Dict[str, Any] = {
             "$set": set_fields,
