@@ -1,4 +1,4 @@
-from typing import List
+from typing import Any, Dict, List
 
 from pymongo.asynchronous.database import AsyncDatabase
 
@@ -39,10 +39,16 @@ class UserActivityRepository(UserActivityRepoInterface):
             {"user_id": user_data.id},
             {
                 "$set": {
-                    "user_id": user_data.id,
                     "email": user_data.email,
                     "status": "offline",
-                }
+                },
+                "$setOnInsert": {
+                    "user_id": user_data.id,
+                },
+                "$unset": {
+                    "connected_at": "",
+                    "disconnected_at": "",
+                },
             },
             upsert=True,
         )
@@ -60,18 +66,30 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             UserActivitySchema: The updated activity record.
         """
-        update_fields = {"status": user_data.status}
-        if user_data.connected_at is not None:
-            update_fields["connected_at"] = user_data.connected_at
-        if user_data.disconnected_at is not None:
-            update_fields["disconnected_at"] = user_data.disconnected_at
+        set_fields: Dict[str, Any] = {"status": user_data.status}
+        unset_fields: Dict[str, str] = {}
+
+        if user_data.status == "offline":
+            unset_fields["connected_at"] = ""
+            unset_fields["disconnected_at"] = ""
+        else:
+            if user_data.connected_at is not None:
+                set_fields["connected_at"] = user_data.connected_at
+            if user_data.disconnected_at is not None:
+                set_fields["disconnected_at"] = user_data.disconnected_at
+            else:
+                unset_fields["disconnected_at"] = ""
+
+        update_doc: Dict[str, Any] = {
+            "$set": set_fields,
+            "$setOnInsert": {"user_id": user_data.user_id},
+        }
+        if unset_fields:
+            update_doc["$unset"] = unset_fields
 
         await self.collection.update_one(
             {"user_id": user_data.user_id},
-            {
-                "$set": update_fields,
-                "$setOnInsert": {"user_id": user_data.user_id},
-            },
+            update_doc,
             upsert=True,
         )
 

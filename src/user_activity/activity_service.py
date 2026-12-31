@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timezone
 import json
+from typing import Any
 
 from fastapi import WebSocket, WebSocketDisconnect, status
 
@@ -16,6 +17,8 @@ from user_activity.interfaces import (
 
 class UserActivityService(UserActivityServiceInterface):
     """Coordinates auth and lifecycle handling for user activity WebSockets."""
+
+    AUTH_TIMEOUT_SECONDS = 5.0
 
     def __init__(
         self,
@@ -35,20 +38,23 @@ class UserActivityService(UserActivityServiceInterface):
         self.activity_repo = activity_repo
         self.jwt_auth_manager = jwt_auth_manager
 
-    @staticmethod
-    def _extract_token(raw_message: str) -> str:
-        """Extract a JWT token from a JSON payload or plain/Bearer string."""
-        text = raw_message.strip()
-        if not text:
-            raise InvalidTokenError("Empty token payload")
-
-        if text.startswith("{"):
-            data = json.loads(text)
-            if not isinstance(data, dict) or "token" not in data:
+    @classmethod
+    def _extract_token(cls, payload_data: Any) -> str:
+        """Extract a JWT token from a JSON dict, JSON string, or plain/Bearer string."""
+        if isinstance(payload_data, dict):
+            if "token" not in payload_data:
                 raise InvalidTokenError("Missing token in payload")
-            token = str(data["token"]).strip()
-        else:
+            token = str(payload_data["token"]).strip()
+        elif isinstance(payload_data, str):
+            text = payload_data.strip()
+            if not text:
+                raise InvalidTokenError("Empty token payload")
+            if text.startswith("{"):
+                parsed = json.loads(text)
+                return cls._extract_token(parsed)
             token = text
+        else:
+            raise InvalidTokenError("Unsupported auth payload format")
 
         if token.lower().startswith("bearer "):
             token = token[7:].strip()
@@ -62,8 +68,8 @@ class UserActivityService(UserActivityServiceInterface):
         Handle the full lifecycle of a single user activity WebSocket connection.
 
         Accepts the connection, authenticates the user via a token sent as the
-        first message, registers the connection, broadcasts online status,
-        and cleans up (marking the user offline) once the connection closes.
+        first message within a timeout, registers the connection, broadcasts
+        online status, and cleans up (marking the user offline) once closed.
 
         Args:
             websocket: Incoming WebSocket connection.
@@ -74,7 +80,10 @@ class UserActivityService(UserActivityServiceInterface):
         authenticated = False
 
         try:
-            raw_message = await websocket.receive_text()
+            raw_message = await asyncio.wait_for(
+                websocket.receive_json(),
+                timeout=self.AUTH_TIMEOUT_SECONDS,
+            )
             token = self._extract_token(raw_message)
 
             payload = self.jwt_auth_manager.decode_access_token(token)
@@ -102,10 +111,11 @@ class UserActivityService(UserActivityServiceInterface):
             )
 
             while True:
-                await websocket.receive_text()
+                await websocket.receive_json()
         except WebSocketDisconnect:
             pass
         except (
+            asyncio.TimeoutError,
             TokenExpiredError,
             InvalidTokenError,
             json.JSONDecodeError,
