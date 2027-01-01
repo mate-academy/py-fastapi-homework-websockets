@@ -55,7 +55,12 @@ class UserActivityRepository(UserActivityRepoInterface):
         """
         result = await self.db.user_activity.find_one_and_update(
             {"user_id": user_data.user_id},
-            {"$set": user_data.model_dump(exclude={"user_id"}, exclude_unset=True)},
+            {"$set": user_data.model_dump(
+                exclude={"user_id"},
+                exclude_unset=True,
+                exclude_none=True
+            )},
+            {"_id": 0},
             return_document=ReturnDocument.AFTER,
         )
         return UserActivitySchema.model_validate(result)

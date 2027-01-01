@@ -91,7 +91,7 @@ class UserActivityService(UserActivityServiceInterface):
         while True:
             try:
                 await websocket.receive_json()
-            except Exception:
+            except WebSocketDisconnect:
                 await self.activity_ws_manager.disconnect(
                     user_id=user_data.user_id,
                     websocket=websocket

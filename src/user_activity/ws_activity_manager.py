@@ -48,9 +48,9 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         if user_id in self.active_connections:
             self.active_connections[user_id].remove(websocket)
             if not len(self.active_connections[user_id]):
+                del self.active_connections[user_id]
                 await self._broadcast(
                     UserDisconnectedEventSchema(user_id=user_id).model_dump(mode="json"),
-                    exclude=user_id,
                 )
 
     async def _broadcast(self, message: dict, exclude: int | None = None) -> None:
@@ -87,7 +87,7 @@ class UserActivityWebSocketManager(UserActivityWebSocketManagerInterface):
         Returns:
             None
         """
-        for websocket in self.active_connections[user_id]:
+        for websocket in self.active_connections[user_id].copy():
             try:
                 await websocket.send_json(message)
             except Exception:
