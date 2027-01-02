@@ -19,6 +19,7 @@ class UserActivityService(UserActivityServiceInterface):
     """Coordinates auth and lifecycle handling for user activity WebSockets."""
 
     AUTH_TIMEOUT_SECONDS = 5.0
+    _user_locks: dict[int, asyncio.Lock] = {}
 
     def __init__(
         self,
@@ -89,17 +90,18 @@ class UserActivityService(UserActivityServiceInterface):
             payload = self.jwt_auth_manager.decode_access_token(token)
             user_id = int(payload["user_id"])
 
-            connected_at = datetime.now(timezone.utc)
-            user_activity = await self.activity_repo.update_user_activity(
-                UpdateUserActivitySchema(
-                    user_id=user_id,
-                    status="online",
-                    connected_at=connected_at,
+            async with self._user_locks.setdefault(user_id, asyncio.Lock()):
+                connected_at = datetime.now(timezone.utc)
+                user_activity = await self.activity_repo.update_user_activity(
+                    UpdateUserActivitySchema(
+                        user_id=user_id,
+                        status="online",
+                        connected_at=connected_at,
+                    )
                 )
-            )
 
-            await self.activity_ws_manager.connect(websocket, user_activity)
-            authenticated = True
+                await self.activity_ws_manager.connect(websocket, user_activity)
+                authenticated = True
 
             online_users = await self.activity_repo.get_all_active_users()
             await self.activity_ws_manager.send_personal_message(
@@ -129,12 +131,15 @@ class UserActivityService(UserActivityServiceInterface):
             raise
         finally:
             if authenticated and user_id is not None:
-                await self.activity_ws_manager.disconnect(user_id, websocket)
-                disconnected_at = datetime.now(timezone.utc)
-                await self.activity_repo.update_user_activity(
-                    UpdateUserActivitySchema(
-                        user_id=user_id,
-                        status="offline",
-                        disconnected_at=disconnected_at,
+                async with self._user_locks.setdefault(user_id, asyncio.Lock()):
+                    is_last = await self.activity_ws_manager.disconnect(
+                        user_id, websocket
                     )
-                )
+                    if is_last:
+                        await self.activity_repo.update_user_activity(
+                            UpdateUserActivitySchema(
+                                user_id=user_id,
+                                status="offline",
+                                disconnected_at=datetime.now(timezone.utc),
+                            )
+                        )
