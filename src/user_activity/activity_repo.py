@@ -1,13 +1,19 @@
-from typing import List
+from typing import Any, Dict, List
 
 from pymongo.asynchronous.database import AsyncDatabase
 
-from schemas.user_activity import UserBaseDTO, UpdateUserActivitySchema, UserActivitySchema
+from schemas.user_activity import (
+    UserBaseDTO,
+    UpdateUserActivitySchema,
+    UserActivitySchema,
+)
 from user_activity.interfaces import UserActivityRepoInterface
 
 
 class UserActivityRepository(UserActivityRepoInterface):
     """MongoDB-backend implementation of the user activity repository."""
+
+    COLLECTION_NAME = "user_activity"
 
     def __init__(self, db: AsyncDatabase) -> None:
         """
@@ -17,6 +23,7 @@ class UserActivityRepository(UserActivityRepoInterface):
             db (AsyncDatabase): The Motor async MongoDB database instance.
         """
         self.db = db
+        self.collection = self.db[self.COLLECTION_NAME]
 
     async def create_user_activity(self, user_data: UserBaseDTO) -> None:
         """
@@ -28,7 +35,23 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             None
         """
-        # Write your code here
+        await self.collection.update_one(
+            {"user_id": user_data.id},
+            {
+                "$set": {
+                    "email": user_data.email,
+                    "status": "offline",
+                },
+                "$setOnInsert": {
+                    "user_id": user_data.id,
+                },
+                "$unset": {
+                    "connected_at": "",
+                    "disconnected_at": "",
+                },
+            },
+            upsert=True,
+        )
 
     async def update_user_activity(
             self,
@@ -43,7 +66,28 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             UserActivitySchema: The updated activity record.
         """
-        # Write your code here
+        set_fields: Dict[str, Any] = {"status": user_data.status}
+        if user_data.connected_at is not None:
+            set_fields["connected_at"] = user_data.connected_at
+        if user_data.disconnected_at is not None:
+            set_fields["disconnected_at"] = user_data.disconnected_at
+
+        update_doc: Dict[str, Any] = {
+            "$set": set_fields,
+            "$setOnInsert": {"user_id": user_data.user_id},
+        }
+
+        await self.collection.update_one(
+            {"user_id": user_data.user_id},
+            update_doc,
+            upsert=True,
+        )
+
+        document = await self.collection.find_one(
+            {"user_id": user_data.user_id},
+            {"_id": 0},
+        )
+        return UserActivitySchema.model_validate(document)
 
     async def get_all_active_users(self) -> List[UserActivitySchema]:
         """
@@ -52,4 +96,6 @@ class UserActivityRepository(UserActivityRepoInterface):
         Returns:
             List[UserActivitySchema]: A list of activity records for all online users.
         """
-        # Write your code here
+        cursor = self.collection.find({"status": "online"}, {"_id": 0})
+        documents = await cursor.to_list(length=None)
+        return [UserActivitySchema.model_validate(doc) for doc in documents]
